@@ -10,35 +10,119 @@ from pydantic import BaseModel, Field, ConfigDict
 import uvicorn
 
 app = FastAPI(title="Smart Device Simulator", version="1.0.0")
-_devices: Dict[str, "Device"] = {}
+# _devices: dict[str, Device] = {}
 _lock = Lock()
 
 class DeviceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    power_usage_w: float = Field(default=10.0, ge=0)
+    power_rating: float = Field(default=10.0, ge=0)
 
 
 class PowerUpdate(BaseModel):
-    power_usage_w: float = Field(ge=0)
+    power_rating: float = Field(ge=0)
 
 
 class Device(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     name: str
-    power_usage_w: float
+    room: int
+    power_rating: float
+    power_draw: float
     is_on: bool
-    current_power_w: float
+    online: bool
 
 
-def as_device(device_id: str, name: str, power_usage_w: float, is_on: bool) -> Device:
+def as_device(device_id: str, name: str, power_rating: float, is_on: bool) -> Device:
     return Device(
         id=device_id,
         name=name,
-        power_usage_w=power_usage_w,
+        room=0,
+        power_rating=power_rating,
+        power_draw=power_rating if is_on else 0.0,
         is_on=is_on,
-        current_power_w=power_usage_w if is_on else 0.0,
+        online=True,
     )
+
+
+_SEED = {
+    "devices": {
+        "10":Device(
+            id="10",
+            name="Living Room Light 1",
+            room=1,
+            power_rating=5.0,
+            power_draw=0.0,
+            is_on=False,
+            online=True,
+        ),
+        "20":Device(
+            id="20",
+            name="Heater",
+            room=1,
+            power_rating=2000.0,
+            power_draw=0.0,
+            is_on=False,
+            online=True,
+        ),
+        "30":Device(
+            id="30",
+            name="AC",
+            room=1,
+            power_rating=1500.0,
+            power_draw=0.0,
+            is_on=False,
+            online=True,
+        ),
+        "40":Device(
+            id="40",
+            name="Kitchen Light 1",
+            room=2,
+            power_rating=5.0,
+            power_draw=0.0,
+            is_on=False,
+            online=True,
+        ),
+        "50":Device(
+            id="50",
+            name="Kitchen Light 2",
+            room=2,
+            power_rating=5.0,
+            power_draw=0.0,
+            is_on=False,
+            online=True,
+        ),
+        "60":Device(
+            id="60",
+            name="Heater",
+            room=2,
+            power_rating=2000.0,
+            power_draw=0.0,
+            is_on=False,
+            online=True,
+        ),
+        "70":Device(
+            id="70",
+            name="Refrigerator",
+            room=2,
+            power_rating=1000.0,
+            power_draw=1000.0,
+            is_on=True,
+            online=True,
+        ),
+        "80":Device(
+            id="80",
+            name="Bedroom Light 1",
+            room=3,
+            power_rating=5.0,
+            power_draw=0.0,
+            is_on=False,
+            online=True,
+        ),
+    },
+}
+
+_devices = {dev_id:dev for dev_id,dev in _SEED["devices"].items()}
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -53,19 +137,24 @@ def list_devices():
 
 
 class Devices:
-    _DEVICE_ID = 10
+    _DEVICE_ID = uuid4()
+
     @staticmethod
     def getId():
-        id = Devices._DEVICE_ID
-        Devices._DEVICE_ID += 10
-        return id
+        return uuid4()
+
+    #  def getId():
+    #     id = Devices._DEVICE_ID
+    #     Devices._DEVICE_ID += 10
+    #     return id
+
 
 @app.post("/api/devices", response_model=Device, status_code=201)
 def create_device(payload: DeviceCreate):
     # device_id = str(uuid4())
     device_id = str(Devices.getId())
-    
-    device = as_device(device_id, payload.name.strip(), payload.power_usage_w, False)
+
+    device = as_device(device_id, payload.name.strip(), payload.power_rating, False)
     with _lock:
         _devices[device_id] = device
     return device
@@ -93,7 +182,12 @@ def update_power(device_id: str, payload: PowerUpdate):
         old = _devices.get(device_id)
         if old is None:
             raise HTTPException(status_code=404, detail="Device not found")
-        updated = as_device(old.id, old.name, payload.power_usage_w, old.is_on)
+        updated = as_device(
+            old.id,
+            old.name,
+            payload.power_rating,
+            old.is_on
+            )
         _devices[device_id] = updated
         return updated
 
@@ -104,9 +198,10 @@ def device_turn_on(device_id: str):
         old = _devices.get(device_id)
         if old is None:
             raise HTTPException(status_code=404, detail="Device not found")
-        updated = as_device(old.id, old.name, old.power_usage_w, True)
+        updated = as_device(old.id, old.name, old.power_rating, True)
         _devices[device_id] = updated
         return updated
+
 
 @app.put("/api/devices/{device_id}/off", response_model=Device)
 def device_turn_off(device_id: str):
@@ -114,7 +209,7 @@ def device_turn_off(device_id: str):
         old = _devices.get(device_id)
         if old is None:
             raise HTTPException(status_code=404, detail="Device not found")
-        updated = as_device(old.id, old.name, old.power_usage_w, False)
+        updated = as_device(old.id, old.name, old.power_rating, False)
         _devices[device_id] = updated
         return updated
 
@@ -125,7 +220,7 @@ def set_device_state(device_id: str, is_on: bool):
         old = _devices.get(device_id)
         if old is None:
             raise HTTPException(status_code=404, detail="Device not found")
-        updated = as_device(old.id, old.name, old.power_usage_w, is_on)
+        updated = as_device(old.id, old.name, old.power_rating, is_on)
         _devices[device_id] = updated
         return updated
 
@@ -179,31 +274,34 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 async function refresh(){
  devices=await api('/devices');
  document.getElementById('devices').innerHTML=devices.length?devices.map(d=>
- `<button class="device ${d.id===selected?'active':''}" onclick="selectDevice('${d.id}')">${esc(d.name)}<small>${d.is_on?'On':'Off'} · ${d.current_power_w} W</small></button>`).join(''):'<p class="muted">No devices yet.</p>';
+ `<button class="device ${d.id===selected?'active':''}" onclick="selectDevice('${d.id}')">${esc(d.name)}<small>${d.is_on?'On':'Off'} · ${d.power_draw} W</small></button>`).join(''):'<p class="muted">No devices yet.</p>';
  if(selected){let d=devices.find(x=>x.id===selected);if(d)show(d);else{selected=null;document.getElementById('details').classList.add('hidden');document.getElementById('empty').classList.remove('hidden')}}
 }
 function show(d){
  document.getElementById('empty').classList.add('hidden');document.getElementById('details').classList.remove('hidden');
  document.getElementById('name').textContent=d.name;document.getElementById('id').textContent='ID: '+d.id;
- document.getElementById('current').textContent=d.current_power_w;
+ document.getElementById('current').textContent=d.power_draw;
  document.getElementById('powerSwitch').checked=d.is_on;
  document.getElementById('status').textContent=d.is_on?'On':'Off';
- document.getElementById('usage').value=d.power_usage_w;
+ document.getElementById('usage').value=d.power_rating;
 }
 function selectDevice(id){selected=id;refresh()}
 async function addDevice(){
  const name=document.getElementById('newName').value.trim();if(!name)return alert('Enter a device name.');
- try{const d=await api('/devices',{method:'POST',body:JSON.stringify({name,power_usage_w:10})});selected=d.id;document.getElementById('newName').value='';await refresh()}catch(e){alert(e.message)}
+ try{const d=await api('/devices',{method:'POST',body:JSON.stringify({name,power_rating:10})});selected=d.id;document.getElementById('newName').value='';await refresh()}catch(e){alert(e.message)}
 }
 async function removeDevice(){if(!selected||!confirm('Remove this device?'))return;try{await api('/devices/'+selected,{method:'DELETE'});selected=null;await refresh()}catch(e){alert(e.message)}}
 async function setState(on){try{await api('/devices/'+selected+'/state?is_on='+on,{method:'PUT'});await refresh()}catch(e){alert(e.message)}}
 async function savePower(){
  const value=Number(document.getElementById('usage').value);if(!Number.isFinite(value)||value<0)return alert('Power usage must be zero or greater.');
- try{await api('/devices/'+selected+'/power',{method:'PUT',body:JSON.stringify({power_usage_w:value})});await refresh()}catch(e){alert(e.message)}
+ try{await api('/devices/'+selected+'/power',{method:'PUT',body:JSON.stringify({power_rating:value})});await refresh()}catch(e){alert(e.message)}
 }
 refresh();setInterval(refresh,3000);
 </script></body></html>"""
 
 
 if __name__ == "__main__":
+    # init devices:
+    # _devices = {dev_id:dev for dev_id,dev in _SEED["devices"].items()}
+    
     uvicorn.run("app:app", host="127.0.0.1", port=8008, reload=True)

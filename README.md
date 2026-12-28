@@ -1,11 +1,11 @@
-# Smart Device Simulator
+# Simulator pametnih naprav
 
-A small Python app with a browser-based graphical interface and a REST API.
+Majhna aplikacija Python z grafičnim uporabniškim vmesnikom, ki temelji na brskalniku, in REST API-jem.
 
-## Requirements
-- Python 3.10+
+## Zahteve
+- Python 3.10 ali novejša različica
 
-## Run
+## Zagon
 ```bash
 python -m venv .venv
 # macOS/Linux:
@@ -16,32 +16,33 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python app.py
 ```
-Open http://127.0.0.1:8000 in your browser.
+V brskalniku odprite naslov http://127.0.0.1:8008. Isti naslov se lahko uporabi tudi za povezavo na simulator (__SIM_URL__ pri [devices-service](https://github.com/rso-project-team04/home-energy-devices))
 
 ## REST API
-Interactive API documentation: http://127.0.0.1:8000/docs
+Interaktivna dokumentacija API-ja: http://127.0.0.1:8008/docs
 
-| Method | Endpoint | Purpose |
+| Metoda | Končna točka | Namen |
 |---|---|---|
-| GET | `/api/devices` | List devices |
-| POST | `/api/devices` | Add device (`name`, optional `power_usage_w`) |
-| GET | `/api/devices/{id}` | Get one device |
-| DELETE | `/api/devices/{id}` | Remove device |
-| PUT | `/api/devices/{id}/toggle` | Flip on/off state |
-| PUT | `/api/devices/{id}/state?is_on=true` | Set on/off state explicitly |
-| PUT | `/api/devices/{id}/power` | Change configured power usage (`power_usage_w`) |
+| GET | `/api/devices` | Prikaže seznam naprav |
+| POST | `/api/devices` | Doda napravo (`name`, neobvezni `power_usage_w`) |
+| GET | `/api/devices/{id}` | Pridobi podatke o posamezni napravi |
+| DELETE | `/api/devices/{id}` | Odstrani napravo |
+| PUT | `/api/devices/{id}/on` | Vklopi napravo |
+| PUT | `/api/devices/{id}/off` | Izklopi napravo |
+| PUT | `/api/devices/{id}/state?is_on=true` | Izrecno nastavi stanje naprave (vklop/izklop) |
+| PUT | `/api/devices/{id}/power` | Spremeni nastavljeno porabo energije (`power_usage_w`) |
 
-Example create request:
+Primer zahteve za ustvarjanje naprave:
 ```bash
 curl -X POST http://127.0.0.1:8000/api/devices \
   -H "Content-Type: application/json" \
   -d '{"name":"Desk lamp","power_usage_w":8.5}'
 ```
 
-## Power model
-`power_usage_w` is the configured draw while a device is on. `current_power_w` is the actual simulated draw: configured usage when on, otherwise 0 W.
+## Model porabe energije
+`power_rating` predstavlja nastavljeno porabo energije naprave med njenim delovanjem. `power_draw` predstavlja dejansko simulirano porabo energije: nastavljeno porabo, kadar je naprava vklopljena, sicer 0 W.
 
-## Notes
-- Device IDs are generated UUIDs and are unique.
-- This starter version stores devices in memory. Restarting the app clears the device list.
-- The server binds to localhost by default; it is not exposed to your network.
+## Opombe
+- ID-ji naprav so ustvarjeni kot UUID-ji in so enolični.
+- Ta začetna različica aplikacije shranjuje naprave v pomnilnik. Ob ponovnem zagonu aplikacije se seznam naprav izbriše.
+- Strežnik je privzeto dostopen samo prek lokalnega gostitelja (localhost) in ni dostopen prek vašega omrežja.
